@@ -1,0 +1,1540 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RS485 Sniffer Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════════════════════════════
+   VARIABLES & RESET
+═══════════════════════════════════════ */
+:root {
+  --bg0:#03070d; --bg1:#070e18; --bg2:#0b1520; --bg3:#0f1c2a; --bg4:#131f2e;
+  --line:#162030; --line2:#1c2d42;
+  --acc:#00c8f0; --acc2:#00e89a; --acc3:#ff7a35; --acc4:#f0c030;
+  --red:#ff304a; --purple:#c084fc;
+  --txt:#bdd8ee; --txt2:#6a96b8; --txt3:#2d5270;
+  --mono:'JetBrains Mono',monospace; --ui:'Rajdhani',sans-serif;
+
+  /* Device address palette — 16 distinct colors */
+  --dev0:#00e89a; --dev1:#00c8f0; --dev2:#f0c030; --dev3:#ff7a35;
+  --dev4:#c084fc; --dev5:#f472b6; --dev6:#34d399; --dev7:#60a5fa;
+  --dev8:#fb923c; --dev9:#a78bfa; --dev10:#4ade80; --dev11:#f87171;
+  --dev12:#38bdf8; --dev13:#fbbf24; --dev14:#e879f9; --dev15:#86efac;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;overflow:hidden;}
+body{background:var(--bg0);color:var(--txt);font-family:var(--ui);-webkit-font-smoothing:antialiased;}
+body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:8000;
+  background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,.05) 3px,rgba(0,0,0,.05) 4px);}
+
+/* ═══════════════════════════════════════
+   SHELL GRID
+═══════════════════════════════════════ */
+.shell{display:grid;grid-template-rows:50px 54px 1fr;height:100vh;}
+
+/* ═══════════════════════════════════════
+   TOPBAR
+═══════════════════════════════════════ */
+.topbar{
+  background:linear-gradient(90deg,var(--bg1),#0a1420,var(--bg1));
+  border-bottom:1px solid var(--line2);
+  display:flex;align-items:center;padding:0 18px;gap:12px;
+  position:relative;flex-shrink:0;
+}
+.topbar::after{
+  content:'';position:absolute;bottom:-1px;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent 0%,var(--acc) 35%,var(--acc2) 65%,transparent 100%);
+  opacity:.7;
+}
+.brand{font-family:var(--ui);font-weight:700;font-size:18px;letter-spacing:4px;
+  color:var(--acc);text-shadow:0 0 24px rgba(0,200,240,.6);white-space:nowrap;}
+.brand em{color:var(--acc2);font-style:normal;}
+.brand sup{font-size:8px;color:var(--txt3);letter-spacing:1px;vertical-align:super;margin-left:2px;}
+.topbar-gap{flex:1;}
+
+/* status pills */
+.pill{display:flex;align-items:center;gap:6px;padding:4px 11px;
+  border:1px solid var(--line2);border-radius:20px;
+  font-family:var(--mono);font-size:10px;color:var(--txt3);
+  transition:all .3s;white-space:nowrap;}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:var(--txt3);transition:all .3s;flex-shrink:0;}
+.pill.rx-on{border-color:rgba(0,232,154,.4);color:var(--acc2);}
+.pill.rx-on .dot{background:var(--acc2);box-shadow:0 0 8px var(--acc2);}
+.pill.tx-on{border-color:rgba(255,122,53,.4);color:var(--acc3);}
+.pill.tx-on .dot{background:var(--acc3);box-shadow:0 0 8px var(--acc3);}
+.pill.conn{border-color:var(--acc2);color:var(--acc2);}
+.pill.conn .dot{background:var(--acc2);box-shadow:0 0 10px var(--acc2);animation:blink 1.4s infinite;}
+.pill.err{border-color:var(--red);color:var(--red);}
+.pill.err .dot{background:var(--red);}
+.pill.paused{border-color:var(--acc4);color:var(--acc4);}
+.pill.paused .dot{background:var(--acc4);animation:blink .6s infinite;}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:.25;}}
+.clk{font-family:var(--mono);font-size:11px;color:var(--txt3);min-width:68px;text-align:right;}
+
+/* ═══════════════════════════════════════
+   TOOLBAR
+═══════════════════════════════════════ */
+.toolbar{
+  background:var(--bg2);border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:4px;padding:0 14px;
+  overflow-x:auto;flex-wrap:nowrap;flex-shrink:0;
+}
+.toolbar::-webkit-scrollbar{height:3px;}
+.toolbar::-webkit-scrollbar-thumb{background:var(--line2);}
+.tg{display:flex;align-items:center;gap:5px;padding:0 8px;
+  border-right:1px solid var(--line);flex-shrink:0;}
+.tg:last-child{border-right:none;}
+.lbl{font-size:9px;color:var(--txt3);text-transform:uppercase;letter-spacing:1.2px;white-space:nowrap;}
+
+select,input[type=text],input[type=number]{
+  background:var(--bg3);border:1px solid var(--line2);color:var(--txt);
+  padding:3px 7px;font-family:var(--mono);font-size:11px;border-radius:3px;
+  outline:none;transition:border-color .2s;-webkit-appearance:none;appearance:none;
+}
+select:focus,input:focus{border-color:var(--acc);}
+select{cursor:pointer;padding-right:18px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%232d5270'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 5px center;}
+
+.btn{display:flex;align-items:center;gap:5px;padding:4px 12px;
+  border:1px solid;border-radius:3px;font-family:var(--mono);font-size:10px;
+  letter-spacing:.8px;cursor:pointer;text-transform:uppercase;
+  transition:all .18s;white-space:nowrap;flex-shrink:0;}
+.btn:active{transform:scale(.95);}
+.btn-c{color:var(--acc2);border-color:var(--acc2);background:rgba(0,232,154,.06);}
+.btn-c:hover{background:rgba(0,232,154,.15);box-shadow:0 0 12px rgba(0,232,154,.3);}
+.btn-d{color:var(--red);border-color:var(--red);background:rgba(255,48,74,.06);}
+.btn-d:hover{background:rgba(255,48,74,.15);}
+.btn-p{color:var(--acc4);border-color:var(--acc4);background:rgba(240,192,48,.06);}
+.btn-p:hover{background:rgba(240,192,48,.15);}
+.btn-cl{color:var(--txt2);border-color:var(--line2);}
+.btn-cl:hover{border-color:var(--txt2);background:rgba(106,150,184,.08);}
+.btn-s{color:var(--acc3);border-color:var(--acc3);background:rgba(255,122,53,.06);}
+.btn-s:hover{background:rgba(255,122,53,.15);box-shadow:0 0 12px rgba(255,122,53,.3);}
+.btn-sv{color:var(--acc4);border-color:var(--acc4);}
+.btn-sv:hover{background:rgba(240,192,48,.1);}
+.btn-e{color:var(--acc);border-color:var(--acc);}
+.btn-e:hover{background:rgba(0,200,240,.1);}
+.btn-cr{color:var(--acc);border-color:var(--line2);font-size:9px;padding:4px 9px;}
+.btn-cr:hover{border-color:var(--acc);}
+
+.tog{display:flex;align-items:center;gap:5px;padding:3px 9px;
+  border:1px solid var(--line2);border-radius:3px;cursor:pointer;
+  font-family:var(--mono);font-size:10px;color:var(--txt3);transition:all .2s;}
+.tog.on{border-color:var(--acc);color:var(--acc);background:rgba(0,200,240,.07);}
+.tog .td{width:6px;height:6px;border-radius:50%;background:var(--txt3);transition:all .2s;flex-shrink:0;}
+.tog.on .td{background:var(--acc);box-shadow:0 0 6px var(--acc);}
+
+.vtabs{display:flex;gap:2px;}
+.vt{padding:3px 9px;border:1px solid transparent;border-radius:3px;
+  font-family:var(--mono);font-size:10px;color:var(--txt3);cursor:pointer;
+  text-transform:uppercase;transition:all .18s;}
+.vt.on{color:var(--acc);border-color:var(--acc);background:rgba(0,200,240,.08);}
+
+/* ═══════════════════════════════════════
+   BODY
+═══════════════════════════════════════ */
+.body{display:flex;overflow:hidden;height:100%;}
+
+/* ═══════════════════════════════════════
+   MONITOR
+═══════════════════════════════════════ */
+.monitor{flex:1;display:flex;flex-direction:column;overflow:hidden;border-right:1px solid var(--line);}
+
+/* stats strip */
+.sstrip{
+  background:var(--bg2);border-bottom:1px solid var(--line);
+  padding:4px 14px;display:flex;align-items:center;gap:14px;flex-shrink:0;
+}
+.si{display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10px;}
+.sl{color:var(--txt3);}.sv{color:var(--txt);}
+.sv.rx{color:var(--acc2);}.sv.tx{color:var(--acc3);}.sv.pk{color:var(--acc);}
+.sdot{color:var(--line2);}
+
+/* address legend */
+.addr-legend{
+  background:var(--bg2);border-bottom:1px solid var(--line);
+  padding:3px 14px;display:flex;align-items:center;gap:8px;
+  flex-shrink:0;min-height:26px;overflow-x:auto;
+}
+.addr-legend::-webkit-scrollbar{height:2px;}
+.legend-lbl{font-family:var(--mono);font-size:9px;color:var(--txt3);letter-spacing:1px;white-space:nowrap;}
+.addr-chip{
+  display:flex;align-items:center;gap:4px;padding:2px 7px;
+  border-radius:10px;border:1px solid;
+  font-family:var(--mono);font-size:9px;white-space:nowrap;cursor:default;
+  transition:opacity .2s;
+}
+.addr-chip.hidden{opacity:.3;}
+.addr-dot{width:6px;height:6px;border-radius:50%;}
+
+/* terminal */
+.term{
+  flex:1;overflow-y:auto;overflow-x:hidden;
+  padding:6px 10px 12px;background:var(--bg0);
+  font-family:var(--mono);font-size:12px;
+}
+.term::-webkit-scrollbar{width:5px;}
+.term::-webkit-scrollbar-track{background:var(--bg1);}
+.term::-webkit-scrollbar-thumb{background:var(--line2);border-radius:3px;}
+
+/* empty state */
+.emp{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  height:100%;gap:14px;text-align:center;}
+.emp-ic{font-size:44px;opacity:.15;}
+.emp h3{font-family:var(--ui);font-size:15px;font-weight:700;color:var(--txt2);letter-spacing:2px;}
+.emp p{font-family:var(--mono);font-size:11px;color:var(--txt3);line-height:1.8;}
+.emp code{color:var(--acc);}
+.emp .steps{display:flex;flex-direction:column;gap:6px;margin-top:4px;}
+.emp .step{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:10px;color:var(--txt3);}
+.emp .step-n{width:18px;height:18px;border-radius:50%;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:9px;color:var(--acc);flex-shrink:0;}
+
+/* ── LOG ROWS ── */
+.row{
+  display:grid;
+  grid-template-columns:40px 100px 30px 1fr;
+  gap:0 6px;padding:2px 4px;border-radius:3px;
+  line-height:1.7;animation:ri .12s ease;
+  border-left:2px solid transparent;
+}
+@keyframes ri{from{opacity:0;transform:translateY(-2px);}to{opacity:1;transform:none;}}
+.row:hover{background:rgba(255,255,255,.022);}
+.row+.row{border-top:1px solid rgba(255,255,255,.018);}
+
+.ri{color:var(--txt3);font-size:10px;text-align:right;padding-top:1px;opacity:.6;}
+.rt{color:var(--txt3);font-size:10px;padding-top:1px;}
+.rd{font-size:10px;font-weight:700;text-align:center;padding-top:1px;}
+.rd.rx{color:var(--acc2);}.rd.tx{color:var(--acc3);}.rd.sys{color:var(--txt3);font-size:9px;font-weight:400;}
+.rdata{word-break:break-all;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 1px;}
+
+/* device-colored left border + addr highlight */
+.row.has-addr{border-left-width:3px;}
+
+/* HEX bytes */
+.hb{display:inline-block;padding:0 2px;border-radius:2px;cursor:default;transition:background .1s;}
+.hb:hover{background:rgba(0,200,240,.2);}
+.hb.ff{color:var(--red);}.hb.z{color:var(--txt3);}.hb.pr{color:var(--acc2);}.hb.hi{color:var(--acc);}
+.hb.addr-b{font-weight:700;text-decoration:underline;text-underline-offset:2px;}
+.hb.crc-b{opacity:.6;font-style:italic;}
+.tx-row .hb{color:var(--acc3)!important;}
+.sys-row{opacity:.38;}.sys-row .rdata{color:var(--txt3);font-style:italic;font-size:11px;}
+
+/* ASCII segment */
+.asc-seg{color:var(--txt2);margin-left:10px;padding-left:10px;border-left:1px solid var(--line2);}
+
+/* Frame separator */
+.fsep{display:flex;align-items:center;gap:6px;padding:5px 0;opacity:.3;}
+.fl{flex:1;height:1px;background:var(--line2);}
+.flbl{font-size:9px;color:var(--txt3);white-space:nowrap;font-family:var(--mono);}
+
+/* Modbus decode strip */
+.mbs{
+  padding:2px 8px;border-radius:2px;border-left:2px solid var(--acc);
+  background:rgba(0,200,240,.04);font-size:10px;color:var(--acc);
+  line-height:1.5;margin-top:2px;font-family:var(--mono);
+}
+.mbs.ok{border-color:var(--acc2);color:var(--acc2);background:rgba(0,232,154,.04);}
+.mbs.fail{border-color:var(--red);color:var(--red);background:rgba(255,48,74,.04);}
+.mbs b{font-weight:500;}
+
+/* ═══════════════════════════════════════
+   SEND PANEL
+═══════════════════════════════════════ */
+.sp{
+  background:var(--bg2);border-top:1px solid var(--line2);
+  padding:8px 14px;flex-shrink:0;display:flex;flex-direction:column;gap:7px;
+}
+.sph{display:flex;align-items:center;gap:8px;}
+.sptitle{font-family:var(--ui);font-weight:700;font-size:10px;letter-spacing:2.5px;color:var(--acc3);text-transform:uppercase;}
+.stypes{display:flex;gap:3px;margin-left:auto;}
+.stype{padding:2px 8px;border:1px solid transparent;border-radius:2px;cursor:pointer;
+  font-family:var(--mono);font-size:10px;color:var(--txt3);transition:all .18s;}
+.stype.on{color:var(--acc3);border-color:var(--acc3);background:rgba(255,122,53,.08);}
+
+.srow{display:flex;gap:6px;}
+.sinput{
+  flex:1;background:var(--bg0);border:1px solid var(--line2);color:var(--txt);
+  padding:6px 10px;font-family:var(--mono);font-size:13px;border-radius:3px;
+  outline:none;transition:border-color .2s,box-shadow .2s;
+}
+.sinput:focus{border-color:var(--acc3);box-shadow:0 0 0 2px rgba(255,122,53,.12);}
+.sinput::placeholder{color:var(--txt3);}
+.sfoot{display:flex;align-items:center;gap:16px;flex-wrap:wrap;}
+.prev{font-family:var(--mono);font-size:10px;color:var(--txt3);}
+.aro{display:flex;align-items:center;gap:5px;}
+.aro label{font-size:11px;color:var(--txt2);}
+.aro input[type=checkbox]{accent-color:var(--acc3);cursor:pointer;width:12px;height:12px;}
+.crci{font-family:var(--mono);font-size:10px;color:var(--acc);
+  background:rgba(0,200,240,.06);border:1px solid var(--line2);
+  border-radius:3px;padding:3px 9px;display:none;}
+.crci.show{display:inline-block;}
+
+/* ═══════════════════════════════════════
+   SIDEBAR
+═══════════════════════════════════════ */
+.sb{width:300px;display:flex;flex-direction:column;background:var(--bg1);overflow:hidden;flex-shrink:0;}
+.stabs{display:flex;border-bottom:1px solid var(--line);flex-shrink:0;}
+.stab{flex:1;padding:9px 3px;text-align:center;cursor:pointer;
+  font-family:var(--mono);font-size:9px;letter-spacing:1px;text-transform:uppercase;
+  color:var(--txt3);border-bottom:2px solid transparent;transition:all .2s;}
+.stab.on{color:var(--acc);border-bottom-color:var(--acc);background:rgba(0,200,240,.04);}
+.sc{flex:1;overflow-y:auto;padding:11px;}
+.sc::-webkit-scrollbar{width:3px;}
+.sc::-webkit-scrollbar-thumb{background:var(--line2);}
+.sec{margin-bottom:14px;}
+.sech{font-family:var(--mono);font-size:9px;letter-spacing:2px;color:var(--txt3);
+  text-transform:uppercase;margin-bottom:8px;padding-bottom:4px;border-bottom:1px solid var(--line);}
+
+/* CMD cards */
+.cc{background:var(--bg3);border:1px solid var(--line);border-radius:4px;
+  padding:8px 10px;margin-bottom:7px;transition:border-color .2s;}
+.cc:hover{border-color:var(--line2);}
+.cc.run{border-color:var(--acc3);box-shadow:0 0 10px rgba(255,122,53,.2);}
+.cn{width:100%;background:transparent;border:none;border-bottom:1px solid var(--line);
+  color:var(--txt);font-family:var(--ui);font-weight:600;font-size:12px;
+  padding:2px 3px 3px;outline:none;margin-bottom:5px;transition:border-color .2s;}
+.cn:focus{border-bottom-color:var(--acc);}
+.chx{font-family:var(--mono);font-size:10px;color:var(--acc3);word-break:break-all;
+  padding:3px 6px;background:rgba(255,122,53,.05);border-radius:2px;margin-bottom:5px;line-height:1.6;}
+.cm{font-size:9px;color:var(--txt3);margin-bottom:5px;font-family:var(--mono);}
+.ca{display:flex;align-items:center;gap:5px;margin-bottom:6px;flex-wrap:wrap;}
+.ca label{font-size:9px;color:var(--txt3);}
+.ca input[type=checkbox]{accent-color:var(--acc3);cursor:pointer;}
+.ca input[type=number]{width:52px;font-size:10px;padding:2px 5px;}
+.rbadge{padding:1px 5px;background:rgba(255,122,53,.12);border:1px solid var(--acc3);
+  border-radius:2px;font-size:8px;color:var(--acc3);font-family:var(--mono);letter-spacing:1px;}
+.cbtns{display:flex;gap:4px;justify-content:flex-end;}
+.cb{padding:2px 8px;border:1px solid;border-radius:2px;cursor:pointer;
+  font-family:var(--mono);font-size:9px;letter-spacing:.5px;text-transform:uppercase;transition:all .18s;}
+.cb:active{transform:scale(.94);}
+.cb.s{color:var(--acc3);border-color:var(--acc3);}.cb.s:hover{background:rgba(255,122,53,.12);}
+.cb.e{color:var(--txt2);border-color:var(--line2);}.cb.e:hover{border-color:var(--txt2);}
+.cb.d{color:var(--red);border-color:var(--red);}.cb.d:hover{background:rgba(255,48,74,.1);}
+.addc{width:100%;padding:6px;background:transparent;border:1px dashed var(--line2);
+  color:var(--txt3);font-family:var(--mono);font-size:10px;cursor:pointer;
+  border-radius:3px;transition:all .2s;}
+.addc:hover{border-color:var(--acc2);color:var(--acc2);}
+
+/* STATS */
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:10px;}
+.scard{background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:9px 8px;text-align:center;}
+.sv2{font-family:var(--ui);font-weight:700;font-size:20px;display:block;margin-bottom:2px;}
+.sl2{font-size:9px;color:var(--txt3);letter-spacing:1px;text-transform:uppercase;}
+.scard.rx .sv2{color:var(--acc2);}.scard.tx .sv2{color:var(--acc3);}
+.scard.pk .sv2{color:var(--acc);}.scard.er .sv2{color:var(--red);}
+.itbl{font-family:var(--mono);font-size:10px;line-height:2.2;color:var(--txt2);}
+.itbl span{color:var(--txt);}
+
+/* Device address stats table */
+.addrtbl{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:10px;}
+.addrtbl th{color:var(--txt3);font-weight:400;text-align:left;padding:3px 5px;border-bottom:1px solid var(--line);}
+.addrtbl td{padding:3px 5px;border-bottom:1px solid rgba(255,255,255,.03);}
+.addr-swatch{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle;}
+
+/* CRC TOOL */
+.crct{display:flex;flex-direction:column;gap:6px;}
+.crco{font-family:var(--mono);font-size:11px;color:var(--acc);
+  background:var(--bg3);border:1px solid var(--line);border-radius:3px;
+  padding:6px 9px;line-height:1.8;display:none;}
+.crco.show{display:block;}
+.crcbig{font-size:18px;font-family:var(--ui);font-weight:700;color:var(--acc4);}
+
+/* EXPORT */
+.ecol{display:flex;flex-direction:column;gap:5px;}
+
+/* NO API */
+.noapi{background:rgba(240,192,48,.07);border:1px solid var(--acc4);color:var(--acc4);
+  padding:7px 12px;border-radius:3px;font-size:11px;font-family:var(--mono);
+  margin:6px 14px;flex-shrink:0;display:none;}
+
+/* TOAST */
+#toast{position:fixed;bottom:16px;right:16px;z-index:9999;
+  background:var(--bg3);border:1px solid var(--acc2);color:var(--acc2);
+  padding:7px 15px;border-radius:4px;font-family:var(--mono);font-size:11px;
+  box-shadow:0 0 20px rgba(0,232,154,.25);
+  opacity:0;transform:translateY(6px);transition:all .25s;pointer-events:none;}
+#toast.show{opacity:1;transform:none;}
+#toast.e{border-color:var(--red);color:var(--red);box-shadow:0 0 20px rgba(255,48,74,.25);}
+#toast.w{border-color:var(--acc4);color:var(--acc4);box-shadow:0 0 20px rgba(240,192,48,.2);}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<!-- ═══ TOPBAR ═════════════════════════════════════ -->
+<div class="topbar">
+  <div class="brand">RS<em>485</em> SNIFFER<sup>PRO</sup></div>
+  <div class="topbar-gap"></div>
+  <div class="pill" id="pRx"><div class="dot"></div><span>RX</span></div>
+  <div class="pill" id="pTx"><div class="dot"></div><span>TX</span></div>
+  <div class="pill" id="pPause" style="display:none"><div class="dot"></div><span>PAUSED</span></div>
+  <div class="pill" id="pConn"><div class="dot"></div><span id="pConnTxt">DISCONNECTED</span></div>
+  <div class="clk" id="clk"></div>
+</div>
+
+<!-- ═══ TOOLBAR ════════════════════════════════════ -->
+<div class="toolbar">
+  <div class="tg">
+    <span class="lbl">Baud</span>
+    <select id="selBaud">
+      <option>300</option><option>600</option><option>1200</option><option>2400</option>
+      <option>4800</option><option selected>9600</option><option>19200</option>
+      <option>38400</option><option>57600</option><option>115200</option>
+      <option>230400</option><option>460800</option>
+    </select>
+    <span class="lbl">Data</span>
+    <select id="selData"><option>7</option><option selected>8</option></select>
+    <span class="lbl">Stop</span>
+    <select id="selStop"><option selected>1</option><option>2</option></select>
+    <span class="lbl">Parity</span>
+    <select id="selParity">
+      <option value="none">None</option>
+      <option value="even">Even</option>
+      <option value="odd">Odd</option>
+    </select>
+  </div>
+  <div class="tg">
+    <button class="btn btn-c" id="btnC" onclick="connectPort()">⬡ CONNECT</button>
+    <button class="btn btn-d" id="btnD" onclick="disconnectPort()" style="display:none">✕ DISCONNECT</button>
+    <button class="btn btn-p" id="btnP" onclick="togglePause()" style="display:none">⏸ PAUSE</button>
+  </div>
+  <div class="tg">
+    <span class="lbl">View</span>
+    <div class="vtabs">
+      <div class="vt on" id="vHex"   onclick="setView('hex')">HEX</div>
+      <div class="vt"    id="vAscii" onclick="setView('ascii')">ASCII</div>
+      <div class="vt"    id="vDec"   onclick="setView('dec')">DEC</div>
+      <div class="vt"    id="vRaw"   onclick="setView('raw')">RAW</div>
+    </div>
+  </div>
+  <div class="tg">
+    <div class="tog on" id="togTs"     onclick="togOpt('ts',this)"><div class="td"></div>TIMESTAMP</div>
+    <div class="tog on" id="togSc"     onclick="togOpt('scroll',this)"><div class="td"></div>SCROLL</div>
+    <div class="tog"    id="togMb"     onclick="togOpt('modbus',this)"><div class="td"></div>MODBUS</div>
+    <div class="tog"    id="togFr"     onclick="togOpt('frame',this)"><div class="td"></div>FRAME</div>
+    <div class="tog on" id="togColor"  onclick="togOpt('color',this)"><div class="td"></div>DEV COLOR</div>
+  </div>
+  <div class="tg">
+    <button class="btn btn-cl" onclick="clearLog()">✕ CLEAR</button>
+  </div>
+  <div class="tg" style="border-right:none;margin-left:auto;">
+    <span class="lbl">Filter</span>
+    <input type="text" id="filterIn" style="width:110px;" placeholder="hex / addr / ascii…" oninput="applyFilter()">
+  </div>
+</div>
+
+<!-- ═══ BODY ════════════════════════════════════════ -->
+<div class="body">
+
+  <!-- MONITOR -->
+  <div class="monitor">
+    <div class="noapi" id="noApi">
+      ⚠ Web Serial API tidak tersedia. Gunakan <strong>Google Chrome</strong> atau <strong>Microsoft Edge</strong> v89+.
+    </div>
+
+    <!-- stats strip -->
+    <div class="sstrip">
+      <div class="si"><span class="sl">RX</span>&nbsp;<span class="sv rx" id="sRx">0</span>&nbsp;<span class="sl">B</span></div>
+      <span class="sdot">·</span>
+      <div class="si"><span class="sl">TX</span>&nbsp;<span class="sv tx" id="sTx">0</span>&nbsp;<span class="sl">B</span></div>
+      <span class="sdot">·</span>
+      <div class="si"><span class="sl">PKT</span>&nbsp;<span class="sv pk" id="sPkt">0</span></div>
+      <span class="sdot">·</span>
+      <div class="si"><span class="sl">ERR</span>&nbsp;<span class="sv" style="color:var(--red)" id="sErr">0</span></div>
+      <span class="sdot">·</span>
+      <div class="si"><span class="sl">RATE</span>&nbsp;<span class="sv rx" id="sRate">0</span>&nbsp;<span class="sl">B/s</span></div>
+      <span class="sdot">·</span>
+      <div class="si"><span class="sl">DEVICES</span>&nbsp;<span class="sv" style="color:var(--acc4)" id="sDev">0</span></div>
+    </div>
+
+    <!-- device address legend -->
+    <div class="addr-legend" id="addrLegend">
+      <span class="legend-lbl">ADDR:</span>
+      <span style="font-family:var(--mono);font-size:9px;color:var(--txt3)" id="legendEmpty">— belum ada data —</span>
+    </div>
+
+    <!-- terminal -->
+    <div class="term" id="term">
+      <div class="emp" id="emp">
+        <div class="emp-ic">◎</div>
+        <h3>RS485 SNIFFER PRO</h3>
+        <div class="steps">
+          <div class="step"><div class="step-n">1</div><span>Pasang USB-to-RS485 converter ke komputer</span></div>
+          <div class="step"><div class="step-n">2</div><span>Pilih Baud Rate, Data Bits, Stop, Parity</span></div>
+          <div class="step"><div class="step-n">3</div><span>Klik <code>CONNECT</code> → pilih COM port dari dialog</span></div>
+          <div class="step"><div class="step-n">4</div><span>Data RS485 akan tampil otomatis di sini</span></div>
+        </div>
+        <p style="margin-top:8px;font-size:10px">Chrome/Edge · Web Serial API · FTDI / CH340 / CP210x / CH341</p>
+      </div>
+    </div>
+
+    <!-- SEND PANEL -->
+    <div class="sp">
+      <div class="sph">
+        <span class="sptitle">▶ TRANSMIT</span>
+        <div class="stypes">
+          <div class="stype on" id="stH" onclick="setST('hex')">HEX</div>
+          <div class="stype"    id="stA" onclick="setST('ascii')">ASCII</div>
+          <div class="stype"    id="stD" onclick="setST('dec')">DEC</div>
+        </div>
+      </div>
+      <div class="srow">
+        <input class="sinput" id="sendIn"
+          placeholder="HEX: 01 03 00 00 00 0A C5 CD  |  ASCII: hello  |  DEC: 1 3 0 0"
+          onkeydown="if(event.key==='Enter')doSend()"
+          oninput="updPrev()">
+        <button class="btn btn-s"  onclick="doSend()">▶ SEND</button>
+        <button class="btn btn-sv" onclick="saveCmd()">★ SAVE</button>
+        <button class="btn btn-cr" onclick="addCRC()">+CRC16</button>
+      </div>
+      <div class="sfoot">
+        <div class="aro">
+          <input type="checkbox" id="chkA" onchange="togAuto()">
+          <label for="chkA">Auto tiap</label>
+          <input type="number" id="autoMs" value="1000" min="100" max="60000"
+            style="width:62px;background:var(--bg3);border:1px solid var(--line2);color:var(--txt);padding:2px 5px;border-radius:3px;font-family:var(--mono);font-size:11px;outline:none;">
+          <label>ms</label>
+        </div>
+        <div class="prev" id="prev"></div>
+        <div class="crci" id="crci"></div>
+      </div>
+    </div>
+  </div><!-- /monitor -->
+
+  <!-- SIDEBAR -->
+  <div class="sb">
+    <div class="stabs">
+      <div class="stab on" id="stabCmd"  onclick="setST2('cmd')">PERINTAH</div>
+      <div class="stab"    id="stabCrc"  onclick="setST2('crc')">CRC TOOL</div>
+      <div class="stab"    id="stabStat" onclick="setST2('stat')">STATISTIK</div>
+      <div class="stab"    id="stabExp"  onclick="setST2('exp')">EXPORT</div>
+    </div>
+
+    <!-- ── CMD ── -->
+    <div id="tabCmd" class="sc">
+      <div class="sec">
+        <div class="sech">Perintah Tersimpan</div>
+        <div id="cmdList"></div>
+        <button class="addc" onclick="addBlankCmd()">＋ Tambah Perintah Manual</button>
+      </div>
+    </div>
+
+    <!-- ── CRC TOOL ── -->
+    <div id="tabCrc" class="sc" style="display:none">
+      <div class="sec">
+        <div class="sech">CRC16 Modbus Calculator</div>
+        <div class="crct">
+          <span style="font-size:10px;color:var(--txt2)">Input HEX (tanpa CRC):</span>
+          <input type="text" id="crcIn" style="width:100%;font-family:var(--mono)"
+            placeholder="01 03 00 00 00 0A" oninput="liveCRC()">
+          <div class="crco" id="crcO">
+            CRC16: <span class="crcbig" id="crcBig">—</span><br>
+            <span id="crcDet" style="color:var(--txt2);font-size:10px"></span>
+          </div>
+          <button class="btn btn-e" style="width:100%;justify-content:center" onclick="appendCRC2Send()">
+            ↑ Append ke Send Input
+          </button>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sech">Verifikasi Frame</div>
+        <div class="crct">
+          <span style="font-size:10px;color:var(--txt2)">Frame lengkap (dengan CRC di akhir):</span>
+          <input type="text" id="crcVer" style="width:100%;font-family:var(--mono)"
+            placeholder="01 03 00 00 00 0A C5 CD" oninput="verifyCRC()">
+          <div class="crco" id="crcVerO"></div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sech">Referensi Function Code</div>
+        <div style="font-family:var(--mono);font-size:10px;color:var(--txt2);line-height:2.1">
+          <div><span style="color:var(--acc)">01</span> Read Coil Status</div>
+          <div><span style="color:var(--acc)">02</span> Read Discrete Inputs</div>
+          <div><span style="color:var(--acc)">03</span> Read Holding Registers</div>
+          <div><span style="color:var(--acc)">04</span> Read Input Registers</div>
+          <div><span style="color:var(--acc)">05</span> Write Single Coil</div>
+          <div><span style="color:var(--acc)">06</span> Write Single Register</div>
+          <div><span style="color:var(--acc)">0F</span> Write Multiple Coils</div>
+          <div><span style="color:var(--acc)">10</span> Write Multiple Registers</div>
+          <div><span style="color:var(--red)">8x</span> Exception / Error Response</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── STATISTIK ── -->
+    <div id="tabStat" class="sc" style="display:none">
+      <div class="sec">
+        <div class="sech">Komunikasi</div>
+        <div class="sg">
+          <div class="scard rx"><span class="sv2" id="st_rx">0</span><span class="sl2">RX Bytes</span></div>
+          <div class="scard tx"><span class="sv2" id="st_tx">0</span><span class="sl2">TX Bytes</span></div>
+          <div class="scard pk"><span class="sv2" id="st_pk">0</span><span class="sl2">Paket</span></div>
+          <div class="scard er"><span class="sv2" id="st_er">0</span><span class="sl2">Error</span></div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sech">Device Addresses Terdeteksi</div>
+        <table class="addrtbl" id="addrTbl">
+          <tr><th></th><th>Addr</th><th>Hex</th><th>Paket</th><th>Bytes</th></tr>
+        </table>
+      </div>
+      <div class="sec">
+        <div class="sech">Info Koneksi</div>
+        <div class="itbl">
+          <div>Status : <span id="i_st">Disconnected</span></div>
+          <div>Baud   : <span id="i_bd">—</span></div>
+          <div>Format : <span id="i_fm">—</span></div>
+          <div>Durasi : <span id="i_du">—</span></div>
+        </div>
+      </div>
+      <button class="btn btn-cl" style="width:100%;justify-content:center;margin-top:4px" onclick="resetStats()">↺ Reset Statistik</button>
+    </div>
+
+    <!-- ── EXPORT ── -->
+    <div id="tabExp" class="sc" style="display:none">
+      <div class="sec">
+        <div class="sech">Export Log</div>
+        <div class="ecol">
+          <button class="btn btn-e" style="width:100%;justify-content:center" onclick="exportCSV()">↓ Export CSV</button>
+          <button class="btn btn-e" style="width:100%;justify-content:center;color:var(--acc2);border-color:var(--acc2)" onclick="exportTXT()">↓ Export TXT</button>
+          <button class="btn btn-e" style="width:100%;justify-content:center;color:var(--acc4);border-color:var(--acc4)" onclick="exportJSON()">↓ Export JSON</button>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sech">Opsi Export</div>
+        <div style="display:flex;flex-direction:column;gap:7px">
+          <div class="aro"><input type="checkbox" id="chkAS"><label for="chkAS" style="font-size:11px;color:var(--txt2)">Auto-export JSON tiap 200 paket</label></div>
+          <div class="aro"><input type="checkbox" id="chkHO"><label for="chkHO" style="font-size:11px;color:var(--txt2)">Export HEX saja (tanpa ASCII)</label></div>
+          <div class="aro"><input type="checkbox" id="chkMbExp" checked><label for="chkMbExp" style="font-size:11px;color:var(--txt2)">Sertakan Modbus decode di JSON</label></div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /sidebar -->
+</div>
+</div><!-- /shell -->
+<div id="toast"></div>
+
+<script>
+"use strict";
+
+/* ═══════════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════════ */
+let port=null, reader=null, writer=null;
+let reading=false, paused=false, connected=false, connAt=null;
+let logData=[], filteredLog=[], filterStr='';
+let stats={rx:0,tx:0,pkt:0,err:0}, rateRx=0;
+let view='hex', sendType='hex';
+let opts={ts:true, scroll:true, modbus:false, frame:false, color:true};
+let savedCmds=JSON.parse(localStorage.getItem('rs485pro_cmds')||'[]');
+let autoTimer=null, cmdTimers={};
+
+/* ── Device address color tracking ── */
+const DEV_COLORS=[
+  'var(--dev0)','var(--dev1)','var(--dev2)','var(--dev3)',
+  'var(--dev4)','var(--dev5)','var(--dev6)','var(--dev7)',
+  'var(--dev8)','var(--dev9)','var(--dev10)','var(--dev11)',
+  'var(--dev12)','var(--dev13)','var(--dev14)','var(--dev15)'
+];
+let devMap={};   // addr -> {color, colorIdx, packets, bytes}
+let devColorIdx=0;
+
+function getDevColor(addr){
+  if(devMap[addr]) return devMap[addr].color;
+  const color=DEV_COLORS[devColorIdx % DEV_COLORS.length];
+  devMap[addr]={color, colorIdx:devColorIdx, packets:0, bytes:0};
+  devColorIdx++;
+  updateAddrLegend();
+  updateAddrTable();
+  document.getElementById('sDev').textContent=Object.keys(devMap).length;
+  return color;
+}
+
+function trackDevice(addr, byteCount){
+  if(!devMap[addr]) getDevColor(addr);
+  devMap[addr].packets++;
+  devMap[addr].bytes+=byteCount;
+  updateAddrTable();
+}
+
+/* ═══════════════════════════════════════════════════
+   BOOT
+═══════════════════════════════════════════════════ */
+document.addEventListener('DOMContentLoaded',()=>{
+  if(!('serial' in navigator)) document.getElementById('noApi').style.display='block';
+  renderCmds();
+  setInterval(tick,1000);
+  document.getElementById('sendIn').addEventListener('input',updPrev);
+});
+
+function tick(){
+  document.getElementById('clk').textContent=new Date().toLocaleTimeString('id-ID');
+  document.getElementById('sRate').textContent=rateRx; rateRx=0;
+  if(connAt){
+    const s=Math.floor((Date.now()-connAt)/1000);
+    document.getElementById('i_du').textContent=
+      `${String(Math.floor(s/3600)).padStart(2,'0')}:`+
+      `${String(Math.floor((s%3600)/60)).padStart(2,'0')}:`+
+      `${String(s%60).padStart(2,'0')}`;
+  }
+}
+
+/* ═══════════════════════════════════════════════════
+   CONNECT  —  Web Serial API
+═══════════════════════════════════════════════════ */
+async function connectPort(){
+  if(!('serial' in navigator)){
+    toast('Web Serial API tidak didukung! Gunakan Chrome/Edge v89+.','e'); return;
+  }
+  try{
+    /* 1. Tampilkan dialog pilih port USB */
+    port = await navigator.serial.requestPort();
+
+    /* 2. Buka port dengan konfigurasi user */
+    const baud   = parseInt(document.getElementById('selBaud').value);
+    const data   = parseInt(document.getElementById('selData').value);
+    const stop   = parseFloat(document.getElementById('selStop').value);
+    const parity = document.getElementById('selParity').value;
+
+    await port.open({ baudRate:baud, dataBits:data, stopBits:stop, parity });
+
+    /* 3. Siapkan writer untuk TX */
+    writer = port.writable.getWriter();
+
+    /* 4. Update UI & state */
+    connected=true; connAt=Date.now(); rateRx=0;
+    document.getElementById('btnC').style.display='none';
+    document.getElementById('btnD').style.display='';
+    document.getElementById('btnP').style.display='';
+    setPillConn('conn', `${baud} BAUD`);
+    document.getElementById('i_st').textContent='Connected';
+    document.getElementById('i_bd').textContent=baud;
+    document.getElementById('i_fm').textContent=
+      `${data}${parity[0].toUpperCase()}${stop}`;
+
+    clearTerm();
+    sysLog(`[CONNECTED] Port terbuka — ${baud} baud ${data}${parity[0].toUpperCase()}${stop}`);
+    toast('Port terbuka — monitoring aktif!','ok');
+
+    /* 5. Mulai loop pembacaan data RS485 */
+    readLoop();
+
+  }catch(e){
+    if(e.name!=='NotFoundError'){
+      setPillConn('err','ERROR');
+      toast('Gagal membuka port: '+e.message,'e');
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════
+   READ LOOP
+   ─ Membaca data RS485 secara terus-menerus
+   ─ Inter-frame gap detection: jeda >8ms = frame baru
+   ─ Mode STREAM: langsung tampilkan tiap chunk
+   ─ Mode FRAME:  kumpulkan sampai jeda, baru tampilkan
+═══════════════════════════════════════════════════ */
+async function readLoop(){
+  reading=true;
+  let buf=new Uint8Array(0), lastT=0;
+  const FRAME_GAP_MS = 8;
+
+  while(port && port.readable && reading){
+    try{
+      reader = port.readable.getReader();
+
+      while(reading){
+        const {value, done} = await reader.read();
+        if(done) break;
+        if(!value || !value.length) continue;
+
+        const now = performance.now();
+
+        /* Deteksi batas frame: jika ada jeda dan mode FRAME aktif */
+        if(opts.frame && buf.length>0 && (now - lastT) > FRAME_GAP_MS){
+          flushFrame(buf);
+          buf = new Uint8Array(0);
+        }
+
+        /* Gabungkan data baru ke buffer */
+        const merged = new Uint8Array(buf.length + value.length);
+        merged.set(buf);
+        merged.set(value, buf.length);
+        buf = merged;
+        lastT = now;
+
+        /* Mode STREAM: tampilkan langsung */
+        if(!opts.frame){
+          flushFrame(buf);
+          buf = new Uint8Array(0);
+        }
+      }
+
+      /* Flush sisa buffer saat loop selesai */
+      if(buf.length > 0){ flushFrame(buf); buf=new Uint8Array(0); }
+
+    }catch(e){
+      if(reading){
+        stats.err++;
+        sysLog('[READ ERROR] '+e.message);
+        updStat();
+      }
+    }finally{
+      try{ reader.releaseLock(); }catch{}
+    }
+  }
+}
+
+/* Proses satu frame / chunk yang sudah terkumpul */
+function flushFrame(bytes){
+  if(!bytes.length || paused) return;
+  stats.rx  += bytes.length;
+  stats.pkt += 1;
+  rateRx    += bytes.length;
+  updStat();
+
+  const entry = mkEntry('rx', bytes);
+  pushEntry(entry);
+  flashRx();
+
+  if(document.getElementById('chkAS').checked && stats.pkt % 200 === 0)
+    exportJSON(true);
+}
+
+/* ═══════════════════════════════════════════════════
+   DISCONNECT
+═══════════════════════════════════════════════════ */
+async function disconnectPort(){
+  reading=false;
+  stopAllTimers();
+  if(autoTimer){ clearInterval(autoTimer); autoTimer=null;
+    document.getElementById('chkA').checked=false; }
+  try{ if(reader){ await reader.cancel(); reader.releaseLock(); reader=null; } }catch{}
+  try{ if(writer){ writer.releaseLock(); writer=null; } }catch{}
+  try{ if(port){ await port.close(); port=null; } }catch{}
+
+  connected=false; connAt=null; paused=false;
+  document.getElementById('btnC').style.display='';
+  document.getElementById('btnD').style.display='none';
+  document.getElementById('btnP').style.display='none';
+  document.getElementById('pPause').style.display='none';
+  setPillConn('','DISCONNECTED');
+  document.getElementById('i_st').textContent='Disconnected';
+  document.getElementById('i_du').textContent='—';
+  sysLog('[DISCONNECTED]');
+  toast('Port ditutup','w');
+}
+
+/* ═══════════════════════════════════════════════════
+   TRANSMIT
+═══════════════════════════════════════════════════ */
+async function doSend(hexOvr){
+  if(!connected){ toast('Port belum terhubung!','e'); return; }
+  const raw = hexOvr !== undefined
+    ? hexOvr
+    : document.getElementById('sendIn').value.trim();
+  if(!raw) return;
+
+  let bytes;
+  try{ bytes = parseIn(raw, hexOvr!==undefined ? 'hex' : sendType); }
+  catch(e){ toast('Format tidak valid: '+e.message,'e'); return; }
+
+  try{
+    await writer.write(bytes);
+    stats.tx += bytes.length;
+    updStat();
+    pushEntry(mkEntry('tx', bytes));
+    flashTx();
+    toast(`TX ${bytes.length} byte`,'ok');
+  }catch(e){
+    stats.err++;
+    toast('Gagal kirim: '+e.message,'e');
+    updStat();
+  }
+}
+
+/* ─── PAUSE / RESUME ─────────────────────────────── */
+function togglePause(){
+  paused = !paused;
+  const btn = document.getElementById('btnP');
+  btn.innerHTML = paused ? '▶ RESUME' : '⏸ PAUSE';
+  btn.className  = paused ? 'btn btn-c' : 'btn btn-p';
+  document.getElementById('pPause').style.display = paused ? '' : 'none';
+  toast(paused ? 'Monitoring dijeda' : 'Monitoring dilanjutkan', paused?'w':'ok');
+}
+
+/* ─── INPUT PARSER ───────────────────────────────── */
+function parseIn(str, type){
+  if(type==='hex'){
+    const m = str.match(/[0-9a-fA-F]{1,2}/g);
+    if(!m) throw new Error('Tidak ada byte hex valid');
+    return new Uint8Array(m.map(h=>parseInt(h,16)));
+  }
+  if(type==='ascii') return new TextEncoder().encode(str);
+  if(type==='dec'){
+    const parts = str.split(/[\s,;]+/).filter(Boolean);
+    return new Uint8Array(parts.map(n=>{
+      const v=parseInt(n);
+      if(isNaN(v)||v<0||v>255) throw new Error('Nilai tidak valid: '+n);
+      return v;
+    }));
+  }
+  throw new Error('Tipe tidak dikenal');
+}
+
+/* ═══════════════════════════════════════════════════
+   CRC16 MODBUS
+═══════════════════════════════════════════════════ */
+function crc16(data){
+  let c=0xFFFF;
+  for(const b of data){ c^=b; for(let i=0;i<8;i++) c=(c&1)?((c>>1)^0xA001):(c>>1); }
+  return c;
+}
+
+function addCRC(){
+  const raw=document.getElementById('sendIn').value.trim();
+  if(!raw){ toast('Input kosong','w'); return; }
+  let bytes;
+  try{ bytes=parseIn(raw, sendType); }
+  catch{ toast('Format tidak valid','e'); return; }
+  const c=crc16(bytes), lo=c&0xFF, hi=(c>>8)&0xFF;
+  const hexStr=Array.from(bytes).map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+  document.getElementById('sendIn').value=
+    `${hexStr} ${lo.toString(16).padStart(2,'0').toUpperCase()} ${hi.toString(16).padStart(2,'0').toUpperCase()}`;
+  setST('hex'); updPrev();
+  const el=document.getElementById('crci');
+  el.textContent=`CRC: 0x${c.toString(16).toUpperCase().padStart(4,'0')} → Lo:${lo.toString(16).padStart(2,'0').toUpperCase()} Hi:${hi.toString(16).padStart(2,'0').toUpperCase()}`;
+  el.classList.add('show');
+  toast('CRC16 Modbus ditambahkan','ok');
+}
+
+function liveCRC(){
+  const raw=document.getElementById('crcIn').value.trim();
+  const o=document.getElementById('crcO');
+  if(!raw){ o.classList.remove('show'); return; }
+  try{
+    const bytes=parseIn(raw,'hex'), c=crc16(bytes), lo=c&0xFF, hi=(c>>8)&0xFF;
+    document.getElementById('crcBig').textContent='0x'+c.toString(16).toUpperCase().padStart(4,'0');
+    document.getElementById('crcDet').innerHTML=
+      `Lo: <b style="color:var(--acc)">${lo.toString(16).padStart(2,'0').toUpperCase()}</b>&nbsp;&nbsp;`+
+      `Hi: <b style="color:var(--acc)">${hi.toString(16).padStart(2,'0').toUpperCase()}</b><br>`+
+      `Frame: <b style="color:var(--acc2)">${Array.from(bytes).map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ')} `+
+      `${lo.toString(16).padStart(2,'0').toUpperCase()} ${hi.toString(16).padStart(2,'0').toUpperCase()}</b>`;
+    o.classList.add('show');
+  }catch{ o.classList.remove('show'); }
+}
+
+function verifyCRC(){
+  const raw=document.getElementById('crcVer').value.trim();
+  const o=document.getElementById('crcVerO');
+  if(!raw){ o.classList.remove('show'); return; }
+  try{
+    const bytes=parseIn(raw,'hex');
+    if(bytes.length<4){ o.textContent='Minimal 4 byte diperlukan'; o.classList.add('show'); return; }
+    const payload=bytes.slice(0,-2);
+    const recv=bytes[bytes.length-2]|(bytes[bytes.length-1]<<8);
+    const calc=crc16(payload), ok=recv===calc;
+    o.innerHTML=ok
+      ? `<span style="color:var(--acc2)">✓ CRC VALID — 0x${calc.toString(16).toUpperCase().padStart(4,'0')}</span>`
+      : `<span style="color:var(--red)">✗ CRC TIDAK VALID</span><br>`+
+        `Diterima: 0x${recv.toString(16).toUpperCase().padStart(4,'0')}<br>`+
+        `Dihitung: 0x${calc.toString(16).toUpperCase().padStart(4,'0')}`;
+    o.classList.add('show');
+  }catch{ o.classList.remove('show'); }
+}
+
+function appendCRC2Send(){
+  const raw=document.getElementById('crcIn').value.trim(); if(!raw) return;
+  try{
+    const bytes=parseIn(raw,'hex'), c=crc16(bytes), lo=c&0xFF, hi=(c>>8)&0xFF;
+    document.getElementById('sendIn').value=
+      Array.from(bytes).map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ')+
+      ` ${lo.toString(16).padStart(2,'0').toUpperCase()} ${hi.toString(16).padStart(2,'0').toUpperCase()}`;
+    setST('hex'); updPrev(); setST2('cmd');
+    toast('Data + CRC dimuat ke Send Input','ok');
+  }catch{ toast('Format tidak valid','e'); }
+}
+
+/* ═══════════════════════════════════════════════════
+   MODBUS RTU AUTO-DECODE
+═══════════════════════════════════════════════════ */
+const FC_NAMES={
+  0x01:'Read Coils', 0x02:'Read Discrete Inputs',
+  0x03:'Read Holding Registers', 0x04:'Read Input Registers',
+  0x05:'Write Single Coil', 0x06:'Write Single Register',
+  0x0F:'Write Multiple Coils', 0x10:'Write Multiple Registers',
+  0x81:'ERR:ReadCoils', 0x82:'ERR:ReadDiscrete',
+  0x83:'ERR:ReadHolding', 0x84:'ERR:ReadInput',
+  0x85:'ERR:WriteSingleCoil', 0x86:'ERR:WriteSingleReg',
+  0x8F:'ERR:WriteMultiCoils', 0x90:'ERR:WriteMultiRegs'
+};
+
+function decodeMB(bytes){
+  if(bytes.length < 4) return null;
+  try{
+    const addr=bytes[0], fc=bytes[1];
+    const payload=bytes.slice(0,-2);
+    const rcrc=bytes[bytes.length-2] | (bytes[bytes.length-1]<<8);
+    const crcOk = crc16(payload) === rcrc;
+    const fcName = FC_NAMES[fc] || `FC 0x${fc.toString(16).toUpperCase().padStart(2,'0')}`;
+
+    let detail='', regs=[], values=[];
+
+    if((fc===0x03||fc===0x04) && bytes.length===8){
+      // Request: Read Registers
+      const startReg=(bytes[2]<<8)|bytes[3];
+      const count=(bytes[4]<<8)|bytes[5];
+      detail=`StartReg:${startReg}(0x${startReg.toString(16).toUpperCase()}) Count:${count}`;
+    }
+    else if((fc===0x03||fc===0x04) && bytes.length>=5){
+      // Response: Read Registers
+      const bc=bytes[2];
+      for(let i=3; i<3+bc && i+1<bytes.length-2; i+=2){
+        const val=(bytes[i]<<8)|bytes[i+1];
+        regs.push(val);
+      }
+      detail=`ByteCount:${bc} Values:[${regs.join(', ')}]`;
+    }
+    else if(fc===0x05 && bytes.length===8){
+      const reg=(bytes[2]<<8)|bytes[3], val=(bytes[4]<<8)|bytes[5];
+      detail=`Reg:${reg} Value:${val===0xFF00?'ON(0xFF00)':val===0?'OFF(0x0000)':val}`;
+    }
+    else if(fc===0x06 && bytes.length===8){
+      const reg=(bytes[2]<<8)|bytes[3], val=(bytes[4]<<8)|bytes[5];
+      detail=`Reg:${reg} Value:${val}`;
+    }
+    else if((fc===0x0F||fc===0x10) && bytes.length>=7){
+      const reg=(bytes[2]<<8)|bytes[3], cnt=(bytes[4]<<8)|bytes[5];
+      detail=`StartReg:${reg} Count:${cnt}`;
+    }
+    else if(fc>=0x80){
+      const exCodes={1:'Illegal Function',2:'Illegal Data Address',3:'Illegal Data Value',4:'Slave Device Failure'};
+      const ex=bytes[2]||0;
+      detail=`ExceptionCode:${ex} (${exCodes[ex]||'Unknown'})`;
+    }
+
+    return { addr, fc, fcName, crcOk, detail, regs };
+  }catch{ return null; }
+}
+
+/* ═══════════════════════════════════════════════════
+   LOG ENTRY & RENDER
+═══════════════════════════════════════════════════ */
+function mkEntry(dir, bytes){
+  const arr=Array.from(bytes);
+  const mb = (dir==='rx') ? decodeMB(bytes) : null;
+  if(mb && dir==='rx') trackDevice(mb.addr, arr.length);
+  return { idx:logData.length+1, ts:new Date(), dir, bytes:arr, mb };
+}
+
+function pushEntry(e){
+  logData.push(e);
+  if(!filterStr || matchFilter(e)){
+    filteredLog.push(e);
+    renderRow(e);
+    if(opts.scroll){
+      const t=document.getElementById('term');
+      t.scrollTop=t.scrollHeight;
+    }
+  }
+}
+
+function sysLog(msg){
+  const e={idx:logData.length+1, ts:new Date(), dir:'sys', bytes:[], msg};
+  logData.push(e);
+  renderRow(e);
+}
+
+/* ─── RENDER ONE ROW ─────────────────────────────── */
+function renderRow(e){
+  const term=document.getElementById('term');
+  const emp=document.getElementById('emp'); if(emp) emp.remove();
+
+  /* Frame separator */
+  if(opts.frame && e.dir!=='sys'){
+    const nonSys=logData.filter(x=>x.dir!=='sys');
+    if(nonSys.length>1 && nonSys[nonSys.length-2]!==nonSys[nonSys.length-1]){
+      const sep=document.createElement('div');
+      sep.className='fsep';
+      sep.innerHTML=`<div class="fl"></div><div class="flbl">— FRAME #${e.idx} —</div><div class="fl"></div>`;
+      term.appendChild(sep);
+    }
+  }
+
+  const row=document.createElement('div');
+  row.className='row'+(e.dir==='tx'?' tx-row':'')+(e.dir==='sys'?' sys-row':'');
+
+  /* Timestamp */
+  const ts = opts.ts
+    ? e.ts.toLocaleTimeString('id-ID',{hour12:false})+'.'+
+      String(e.ts.getMilliseconds()).padStart(3,'0')
+    : '';
+
+  /* SYS row */
+  if(e.dir==='sys'){
+    row.innerHTML=
+      `<span class="ri">#${e.idx}</span>`+
+      `<span class="rt">${ts}</span>`+
+      `<span class="rd sys">SYS</span>`+
+      `<span class="rdata" style="color:var(--txt3);font-style:italic;font-size:11px">${esc(e.msg)}</span>`;
+    term.appendChild(row);
+    return;
+  }
+
+  /* Device color for left border */
+  const mb=e.mb;
+  let devColor='';
+  if(opts.color && mb && e.dir==='rx'){
+    devColor=getDevColor(mb.addr);
+    row.classList.add('has-addr');
+    row.style.borderLeftColor=devColor;
+  }
+
+  /* Build hex/ascii/dec content */
+  const bytes=e.bytes;
+  const addrByteIdx=0; // Modbus: byte 0 = address
+  const crcL=bytes.length-2, crcH=bytes.length-1; // last 2 = CRC (if Modbus)
+
+  let dataHtml='';
+
+  if(view==='hex' || view==='raw'){
+    const hexParts=bytes.map((b,i)=>{
+      let cls='hb';
+      // Color category
+      if(b===0xFF) cls+=' ff';
+      else if(b===0x00) cls+=' z';
+      else if(b>=32&&b<127) cls+=' pr';
+      else cls+=' hi';
+      // Special bytes highlighting
+      if(opts.modbus && mb){
+        if(i===addrByteIdx) cls+=' addr-b';
+        if(i===crcL||i===crcH) cls+=' crc-b';
+      }
+      const hex=b.toString(16).padStart(2,'0').toUpperCase();
+      const title=`Dec:${b} Hex:0x${hex} Bin:${b.toString(2).padStart(8,'0')}${i===addrByteIdx&&mb?' [ADDR]':i===1&&mb?' [FC]':i===crcL&&mb?' [CRC-Lo]':i===crcH&&mb?' [CRC-Hi]':''}`;
+      // Addr byte gets device color
+      let style='';
+      if(opts.color && mb && i===addrByteIdx && e.dir==='rx')
+        style=`style="color:${devColor};font-weight:700"`;
+      return `<span class="${cls}" title="${title}" ${style}>${hex}</span>`;
+    }).join('');
+
+    if(view==='hex'){
+      const asc=bytes.map(b=>(b>=32&&b<127)?esc(String.fromCharCode(b)):'.').join('');
+      dataHtml=`<span class="rdata">${hexParts}<span class="asc-seg">${asc}</span></span>`;
+    }else{
+      dataHtml=`<span class="rdata">${hexParts}</span>`;
+    }
+
+  }else if(view==='ascii'){
+    const parts=bytes.map((b,i)=>{
+      let style='';
+      if(opts.color && mb && i===addrByteIdx && e.dir==='rx')
+        style=`style="color:${devColor};font-weight:700"`;
+      return (b>=32&&b<127)
+        ? `<span ${style}>${esc(String.fromCharCode(b))}</span>`
+        : `<span style="color:var(--txt3)" title="0x${b.toString(16).padStart(2,'0').toUpperCase()}">[${b.toString(16).padStart(2,'0').toUpperCase()}]</span>`;
+    }).join('');
+    dataHtml=`<span class="rdata">${parts}</span>`;
+
+  }else if(view==='dec'){
+    const parts=bytes.map((b,i)=>{
+      let style=`color:var(--acc4)`;
+      if(opts.color && mb && i===addrByteIdx && e.dir==='rx')
+        style=`color:${devColor};font-weight:700`;
+      return `<span class="hb" style="${style}" title="0x${b.toString(16).padStart(2,'0').toUpperCase()}">${b}</span>`;
+    }).join('');
+    dataHtml=`<span class="rdata">${parts}</span>`;
+  }
+
+  row.innerHTML=
+    `<span class="ri">#${e.idx}</span>`+
+    `<span class="rt">${ts}</span>`+
+    `<span class="rd ${e.dir}">${e.dir.toUpperCase()}</span>`+
+    dataHtml;
+  term.appendChild(row);
+
+  /* Modbus decode strip */
+  if(opts.modbus && mb){
+    const mbRow=document.createElement('div');
+    mbRow.className='row'; mbRow.style.cssText='padding:0 4px 3px;border-top:none;';
+    const cls=mb.crcOk?'ok':'fail';
+    const addrColor=opts.color ? `color:${getDevColor(mb.addr)}` : '';
+    mbRow.innerHTML=
+      `<span></span><span></span><span></span>`+
+      `<span><div class="mbs ${cls}">`+
+      `<b style="${addrColor}">Addr:${mb.addr} (0x${mb.addr.toString(16).toUpperCase().padStart(2,'0')})</b>`+
+      ` &nbsp; FC:0x${mb.fc.toString(16).toUpperCase().padStart(2,'0')} <b>${mb.fcName}</b>`+
+      ` &nbsp; CRC:${mb.crcOk?'<b>✓ VALID</b>':'<b style=\'color:var(--red)\'>✗ INVALID</b>'}`+
+      (mb.detail?` &nbsp; ${mb.detail}`:'')+
+      `</div></span>`;
+    term.appendChild(mbRow);
+  }
+}
+
+/* ═══════════════════════════════════════════════════
+   ADDRESS LEGEND & TABLE
+═══════════════════════════════════════════════════ */
+function updateAddrLegend(){
+  const leg=document.getElementById('addrLegend');
+  const empty=document.getElementById('legendEmpty');
+  if(empty) empty.remove();
+  // remove old chips
+  leg.querySelectorAll('.addr-chip').forEach(el=>el.remove());
+  // add header if needed
+  if(!leg.querySelector('.legend-lbl')){
+    const lbl=document.createElement('span');
+    lbl.className='legend-lbl'; lbl.textContent='ADDR:';
+    leg.insertBefore(lbl, leg.firstChild);
+  }
+  Object.entries(devMap).sort((a,b)=>a[0]-b[0]).forEach(([addr,d])=>{
+    const chip=document.createElement('div');
+    chip.className='addr-chip';
+    chip.style.cssText=`color:${d.color};border-color:${d.color};background:${d.color}18`;
+    chip.innerHTML=
+      `<div class="addr-dot" style="background:${d.color}"></div>`+
+      `${addr} (0x${parseInt(addr).toString(16).toUpperCase().padStart(2,'0')})`;
+    chip.title=`Device address ${addr} — ${d.packets} paket, ${d.bytes} bytes`;
+    leg.appendChild(chip);
+  });
+}
+
+function updateAddrTable(){
+  const tbl=document.getElementById('addrTbl');
+  const rows=Object.entries(devMap).sort((a,b)=>parseInt(a[0])-parseInt(b[0]));
+  tbl.innerHTML=`<tr><th></th><th>Addr</th><th>Hex</th><th>Paket</th><th>Bytes</th></tr>`;
+  rows.forEach(([addr,d])=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=
+      `<td><span class="addr-swatch" style="background:${d.color}"></span></td>`+
+      `<td style="color:${d.color}">${addr}</td>`+
+      `<td style="color:var(--txt2)">0x${parseInt(addr).toString(16).toUpperCase().padStart(2,'0')}</td>`+
+      `<td style="color:var(--txt)">${d.packets}</td>`+
+      `<td style="color:var(--txt)">${d.bytes}</td>`;
+    tbl.appendChild(tr);
+  });
+  document.getElementById('sDev').textContent=rows.length;
+}
+
+/* ═══════════════════════════════════════════════════
+   FILTER
+═══════════════════════════════════════════════════ */
+function applyFilter(){
+  filterStr=document.getElementById('filterIn').value.trim().toLowerCase();
+  redraw();
+}
+
+function matchFilter(e){
+  if(!filterStr) return true;
+  const h=e.bytes.map(b=>b.toString(16).padStart(2,'0')).join(' ').toLowerCase();
+  const a=e.bytes.map(b=>(b>=32&&b<127)?String.fromCharCode(b):'.').join('').toLowerCase();
+  const addr=e.mb?String(e.mb.addr):'';
+  const fcName=e.mb?(e.mb.fcName||'').toLowerCase():'';
+  return h.includes(filterStr)||a.includes(filterStr)||addr.includes(filterStr)||fcName.includes(filterStr)||(e.msg||'').toLowerCase().includes(filterStr);
+}
+
+function redraw(){
+  const t=document.getElementById('term'); t.innerHTML='';
+  filteredLog=logData.filter(e=>!filterStr||matchFilter(e));
+  if(!filteredLog.length){ showEmp(); return; }
+  filteredLog.forEach(e=>renderRow(e));
+}
+
+function clearTerm(){ document.getElementById('term').innerHTML=''; filteredLog=[]; }
+
+function clearLog(){
+  logData=[]; filteredLog=[]; devMap={}; devColorIdx=0;
+  stats={rx:0,tx:0,pkt:0,err:0}; updStat();
+  clearTerm(); showEmp();
+  updateAddrLegend(); updateAddrTable();
+  toast('Log dikosongkan','ok');
+}
+
+function showEmp(){
+  const t=document.getElementById('term');
+  if(document.getElementById('emp')) return;
+  const d=document.createElement('div'); d.className='emp'; d.id='emp';
+  d.innerHTML=connected
+    ? `<div class="emp-ic" style="font-size:30px">◎</div><h3>MENUNGGU DATA...</h3><p style="font-size:11px">Data akan muncul saat perangkat RS485 mengirim</p>`
+    : `<div class="emp-ic">◎</div><h3>RS485 SNIFFER PRO</h3>
+       <div class="steps">
+         <div class="step"><div class="step-n">1</div><span>Pasang USB-to-RS485 ke komputer</span></div>
+         <div class="step"><div class="step-n">2</div><span>Pilih Baud Rate dan format serial</span></div>
+         <div class="step"><div class="step-n">3</div><span>Klik <code>CONNECT</code> → pilih COM port</span></div>
+         <div class="step"><div class="step-n">4</div><span>Data RS485 tampil otomatis</span></div>
+       </div>`;
+  t.appendChild(d);
+}
+
+/* ═══════════════════════════════════════════════════
+   VIEW, SEND TYPE, OPTS
+═══════════════════════════════════════════════════ */
+function setView(v){
+  view=v;
+  ['Hex','Ascii','Dec','Raw'].forEach(n=>
+    document.getElementById('v'+n).classList.toggle('on',v===n.toLowerCase()));
+  redraw();
+}
+
+function setST(t){
+  sendType=t;
+  ['H','A','D'].forEach((n,i)=>
+    document.getElementById('st'+n).classList.toggle('on',t===['hex','ascii','dec'][i]));
+  updPrev();
+  document.getElementById('crci').classList.remove('show');
+}
+
+function updPrev(){
+  const raw=document.getElementById('sendIn').value.trim();
+  const el=document.getElementById('prev');
+  if(!raw){ el.textContent=''; return; }
+  try{
+    const b=parseIn(raw,sendType);
+    el.textContent=`${b.length} byte → [${Array.from(b).map(x=>x.toString(16).padStart(2,'0').toUpperCase()).join(' ')}]`;
+  }catch{ el.textContent='⚠ format tidak valid'; }
+}
+
+function togOpt(k,el){
+  opts[k]=!opts[k];
+  el.classList.toggle('on',opts[k]);
+  if(k==='modbus'||k==='frame'||k==='color') redraw();
+}
+
+/* ═══════════════════════════════════════════════════
+   AUTO SEND
+═══════════════════════════════════════════════════ */
+function togAuto(){
+  if(autoTimer){ clearInterval(autoTimer); autoTimer=null; }
+  if(document.getElementById('chkA').checked){
+    const ms=Math.max(100,parseInt(document.getElementById('autoMs').value)||1000);
+    autoTimer=setInterval(()=>doSend(),ms);
+    toast(`Auto-send aktif tiap ${ms}ms`,'ok');
+  }
+}
+
+/* ═══════════════════════════════════════════════════
+   SAVED COMMANDS
+═══════════════════════════════════════════════════ */
+function saveCmd(){
+  const raw=document.getElementById('sendIn').value.trim();
+  if(!raw){ toast('Input kosong!','w'); return; }
+  let bytes;
+  try{ bytes=parseIn(raw,sendType); }
+  catch{ toast('Format tidak valid','e'); return; }
+  const hex=Array.from(bytes).map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+  savedCmds.push({
+    id:Date.now(), name:'Perintah '+(savedCmds.length+1),
+    hex, raw, type:sendType, interval:1000,
+    at:new Date().toLocaleString('id-ID')
+  });
+  persist(); renderCmds(); setST2('cmd');
+  toast('Perintah disimpan!','ok');
+}
+
+function addBlankCmd(){
+  savedCmds.push({
+    id:Date.now(), name:'Perintah Baru',
+    hex:'01 03 00 00 00 01 85 CA', raw:'01 03 00 00 00 01 85 CA',
+    type:'hex', interval:1000, at:new Date().toLocaleString('id-ID')
+  });
+  persist(); renderCmds();
+}
+
+function delCmd(id){
+  if(cmdTimers[id]){ clearInterval(cmdTimers[id]); delete cmdTimers[id]; }
+  savedCmds=savedCmds.filter(c=>c.id!==id);
+  persist(); renderCmds();
+  toast('Perintah dihapus','w');
+}
+
+function sendCmd(id){ const c=savedCmds.find(x=>x.id===id); if(c) doSend(c.hex); }
+
+function loadCmd(id){
+  const c=savedCmds.find(x=>x.id===id); if(!c) return;
+  document.getElementById('sendIn').value=c.raw||c.hex;
+  setST(c.type||'hex'); updPrev();
+  toast('Dimuat ke Send Input','ok');
+}
+
+function togCmdAuto(id,checked,ms){
+  if(cmdTimers[id]){ clearInterval(cmdTimers[id]); delete cmdTimers[id]; }
+  if(checked){
+    const t=Math.max(100,parseInt(ms)||1000);
+    cmdTimers[id]=setInterval(()=>sendCmd(id),t);
+    toast(`Auto-send tiap ${t}ms`,'ok');
+  }
+  renderCmds();
+}
+
+function updCmdName(id,name){
+  const c=savedCmds.find(x=>x.id===id);
+  if(c){ c.name=name; persist(); }
+}
+
+function stopAllTimers(){
+  Object.keys(cmdTimers).forEach(k=>{ clearInterval(cmdTimers[k]); delete cmdTimers[k]; });
+  renderCmds();
+}
+
+function persist(){ localStorage.setItem('rs485pro_cmds',JSON.stringify(savedCmds)); }
+
+function renderCmds(){
+  const el=document.getElementById('cmdList');
+  if(!savedCmds.length){
+    el.innerHTML=`<div style="text-align:center;padding:18px 8px;font-family:var(--mono);font-size:10px;color:var(--txt3)">
+      <div style="font-size:24px;opacity:.15;margin-bottom:8px">☆</div>
+      Belum ada perintah tersimpan.<br>Ketik data di bawah lalu klik <b style="color:var(--acc4)">★ SAVE</b>
+    </div>`;
+    return;
+  }
+  el.innerHTML=savedCmds.map(c=>{
+    const run=!!cmdTimers[c.id];
+    return `<div class="cc ${run?'run':''}" id="cc${c.id}">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px">
+        <input class="cn" value="${esc(c.name)}" onchange="updCmdName(${c.id},this.value)">
+        ${run?`<span class="rbadge">⟳ AUTO</span>`:''}
+      </div>
+      <div class="cm">${c.at} · ${(c.type||'hex').toUpperCase()}</div>
+      <div class="chx">${c.hex}</div>
+      <div class="ca">
+        <input type="checkbox" ${run?'checked':''} onchange="togCmdAuto(${c.id},this.checked,document.getElementById('cm${c.id}').value)">
+        <label>Auto tiap</label>
+        <input type="number" id="cm${c.id}" value="${c.interval||1000}" min="100" max="60000">
+        <label>ms</label>
+      </div>
+      <div class="cbtns">
+        <button class="cb s" onclick="sendCmd(${c.id})">▶ SEND</button>
+        <button class="cb e" onclick="loadCmd(${c.id})">↑ LOAD</button>
+        <button class="cb d" onclick="delCmd(${c.id})">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ═══════════════════════════════════════════════════
+   SIDEBAR TABS
+═══════════════════════════════════════════════════ */
+function setST2(t){
+  const map={cmd:'Cmd',crc:'Crc',stat:'Stat',exp:'Exp'};
+  Object.keys(map).forEach(k=>{
+    document.getElementById('tab'+map[k]).style.display=(k===t)?'':'none';
+    document.getElementById('stab'+map[k]).classList.toggle('on',k===t);
+  });
+}
+
+/* ═══════════════════════════════════════════════════
+   STATS
+═══════════════════════════════════════════════════ */
+function updStat(){
+  document.getElementById('sRx').textContent=stats.rx;
+  document.getElementById('sTx').textContent=stats.tx;
+  document.getElementById('sPkt').textContent=stats.pkt;
+  document.getElementById('sErr').textContent=stats.err;
+  document.getElementById('st_rx').textContent=stats.rx;
+  document.getElementById('st_tx').textContent=stats.tx;
+  document.getElementById('st_pk').textContent=stats.pkt;
+  document.getElementById('st_er').textContent=stats.err;
+}
+
+function resetStats(){
+  stats={rx:0,tx:0,pkt:0,err:0}; devMap={}; devColorIdx=0;
+  updStat(); updateAddrLegend(); updateAddrTable();
+  toast('Statistik direset','ok');
+}
+
+/* ═══════════════════════════════════════════════════
+   STATUS INDICATORS
+═══════════════════════════════════════════════════ */
+function setPillConn(state,txt){
+  const p=document.getElementById('pConn');
+  p.className='pill'+(state?' '+state:'');
+  document.getElementById('pConnTxt').textContent=txt;
+}
+
+let rxT,txT;
+function flashRx(){
+  const p=document.getElementById('pRx');
+  p.classList.add('rx-on'); clearTimeout(rxT);
+  rxT=setTimeout(()=>p.classList.remove('rx-on'),180);
+}
+function flashTx(){
+  const p=document.getElementById('pTx');
+  p.classList.add('tx-on'); clearTimeout(txT);
+  txT=setTimeout(()=>p.classList.remove('tx-on'),180);
+}
+
+/* ═══════════════════════════════════════════════════
+   EXPORT
+═══════════════════════════════════════════════════ */
+function exportCSV(){
+  const ho=document.getElementById('chkHO').checked;
+  const rows=['Index,Timestamp,Direction,Bytes,Hex'+(ho?'':',ASCII')+',MB_Addr,MB_FC,MB_CRC_OK,MB_Detail'];
+  logData.filter(e=>e.dir!=='sys').forEach(e=>{
+    const h=e.bytes.map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+    const a=e.bytes.map(b=>(b>=32&&b<127)?String.fromCharCode(b):'.').join('');
+    const mb=e.mb||{};
+    rows.push(
+      `${e.idx},"${e.ts.toISOString()}",${e.dir},${e.bytes.length},"${h}"`+
+      (ho?'':`,"${a}"`)+
+      `,"${mb.addr??''}","${mb.fc!==undefined?'0x'+mb.fc.toString(16).toUpperCase():''}","${mb.crcOk!==undefined?mb.crcOk:''}","${mb.detail??''}"`
+    );
+  });
+  dl('rs485_'+ds()+'.csv',rows.join('\n'),'text/csv');
+  toast('CSV exported!','ok');
+}
+
+function exportTXT(){
+  const lines=logData.map(e=>{
+    if(e.dir==='sys') return `[${e.ts.toISOString()}] SYS  ${e.msg}`;
+    const h=e.bytes.map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' ');
+    const a=e.bytes.map(b=>(b>=32&&b<127)?String.fromCharCode(b):'.').join('');
+    const mb=e.mb?` | Addr:${e.mb.addr} FC:${e.mb.fcName} CRC:${e.mb.crcOk?'OK':'FAIL'}${e.mb.detail?' '+e.mb.detail:''}` : '';
+    return `[${e.ts.toISOString()}] ${e.dir.toUpperCase()} (${e.bytes.length}B)  ${h}  |${a}|${mb}`;
+  });
+  dl('rs485_'+ds()+'.txt',lines.join('\n'),'text/plain');
+  toast('TXT exported!','ok');
+}
+
+function exportJSON(silent){
+  const incMb=document.getElementById('chkMbExp').checked;
+  const payload={
+    exportedAt:new Date().toISOString(), stats,
+    devices:devMap,
+    log:logData.filter(e=>e.dir!=='sys').map(e=>({
+      idx:e.idx, ts:e.ts.toISOString(), dir:e.dir,
+      bytes:e.bytes,
+      hex:e.bytes.map(b=>b.toString(16).padStart(2,'0').toUpperCase()).join(' '),
+      ascii:e.bytes.map(b=>(b>=32&&b<127)?String.fromCharCode(b):'.').join(''),
+      modbus:incMb?(e.mb||null):undefined
+    }))
+  };
+  dl('rs485_'+ds()+'.json',JSON.stringify(payload,null,2),'application/json');
+  if(!silent) toast('JSON exported!','ok');
+}
+
+function dl(name,content,type){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([content],{type}));
+  a.download=name; a.click();
+}
+function ds(){ const d=new Date(); return`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`; }
+
+/* ═══════════════════════════════════════════════════
+   TOAST
+═══════════════════════════════════════════════════ */
+let _tt;
+function toast(msg,type){
+  const el=document.getElementById('toast');
+  el.textContent=msg;
+  el.className='show'+(type==='e'?' e':type==='w'?' w':'');
+  clearTimeout(_tt);
+  _tt=setTimeout(()=>{ el.className=''; },2800);
+}
+
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+</script>
+</body>
+</html>
